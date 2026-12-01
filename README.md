@@ -19,6 +19,7 @@ Privatemode 提供了机密计算（Confidential Computing）环境下的安全 
 | :--- | :--- | :--- | :--- |
 | **Privatemode 专用接口** | `/privatemode/v1/*` 或 `/pm/v1/*` | `https://proxyless-api.privatemode.ai/v1/*` | 自动剥离前缀并转发至 Privatemode |
 | **Clixad 专用接口** | `/clixad/v1/*` 或 `/cx/v1/*` | `https://clixad.onrender.com/v1/*` | 自动剥离前缀并转发至 Clixad (每日免费模型 + 进阶模型) |
+| **CCode 常驻 CLI 转 API** | `/ccode/v1/*` 或 `/cc/v1/*` | 容器内常驻 `@ccode-si/cli` (`ccode -p`) | 将 CCode Free 计划（每月 \$10 额度）转为 OpenAI 兼容接口（需 Railway/Docker 部署） |
 | **OpenAI 兼容通用接口** | `/v1/*` | `https://api.openai.com/v1/*` | 默认通用中转接口（可配置默认上游） |
 | **自定义目标接口 (Query)** | `/?url=https://target.com/v1/chat/completions` | 参数指定的绝对 URL | 极简动态中转，支持各种模型接口透传 |
 | **自定义目标接口 (Header)** | 任意路径（带 `x-target-url` 请求头） | 请求头指定的完整绝对 URL | 兼容 Cloudflare Worker / OneAPI 动态路由 |
@@ -81,6 +82,11 @@ railway domain
 | `CLIXAD_UPSTREAM` | `https://clixad.onrender.com` | Clixad 官方网关上游地址（亦可根据需要配置为自定义网关） |
 | `CLIXAD_KV_SELECT_URL` | `https://d1.coral001.de5.net/common_data/kvselect/clixad` | D1 KV 查询端点，用于获取并追加已有秘钥池 |
 | `CLIXAD_KV_ADD_URL` | `https://d1.coral001.de5.net/common_data/kvadd/clixad` | D1 KV 写入端点，授权获取到新秘钥后自动追加并 POST 提交持久化 |
+| `CCODE_API_KEY` | *(空)* | CCode API Key（也可不配环境变量，直接访问 `/ccode/login` 在线绑定或挂载 `~/.ccode/credentials.json`） |
+| `CCODE_DEFAULT_MODEL` | `glm-5.3` | 请求未指定模型或传入 `default`/`ccode` 时使用的默认模型 |
+| `CCODE_MAX_CONCURRENCY` | `4` | CCode CLI 最大并发数（Free 计划官方限制为 4 并发，超出自动排队） |
+| `CCODE_HOME` | `~/.ccode` | CCode CLI 配置目录（存放 `credentials.json` 与 `settings.json`） |
+| `CCODE_BIN` | *(自动探测)* | 可选，显式指定 `ccode` 可执行文件路径 |
 | `DEFAULT_UPSTREAM` | `https://api.openai.com` | 默认通用接口的目标上游地址 |
 
 ---
@@ -114,4 +120,24 @@ railway domain
 ### 3. 可选：全自动静默认证配置
 若希望**完全无需任何人工点击**，可在 Railway 环境变量中配置：
 * `GITHUB_COOKIE`：填写你的 GitHub 登录 Cookie（`user_session=...`）。云端代码将在检测到未认证时全自动后台调用 GitHub 完成设备授权，实现 0 点击全自动静默认证与刷新。
+
+### 4. CCode 常驻 CLI 转 API 渠道配置 (https://ccode.si)
+
+> **💡 适用场景**：CCode 免费层级（每月 \$10 额度）仅限在官方 `@ccode-si/cli` 中运行，直接请求 `api.ccode.si` 会返回 `403 plan_required`。本项目通过 `Dockerfile` 在 Railway/Docker 容器中常驻部署 `@ccode-si/cli`，并暴露标准 OpenAI 兼容接口（支持实时流式 SSE 打字机输出、并发排队与独立沙盒权限隔离）。
+>
+> **⚠️ 注意**：Vercel Edge Runtime 不支持运行本地 CLI 子进程，请部署在 **Railway / Docker / 本地 Node.js** 环境。
+
+**配置方式（任选其一）**：
+1. **环境变量注入（推荐）**：在 Railway Variables 中设置 `CCODE_API_KEY`（从 [app.ccode.si/keys](https://app.ccode.si/keys) 创建），启动时会自动同步至 `~/.ccode/credentials.json` 与 `~/.ccode/settings.json`。
+2. **Web 管理面板在线绑定**：部署后打开浏览器访问 `https://your-service.up.railway.app/ccode/login`，粘贴 Key 保存并点击 **【测试 CLI 对话】** 验证连通性。
+3. **本地直接复用**：若本机已运行 `ccode` 并通过 `ctrl + p -> Connect provider -> CCode Pro` 完成认证，启动 `node server.js` 会自动读取 `~/.ccode/credentials.json`。
+
+在 OneAPI / NewAPI 添加渠道：
+1. **类型**：`OpenAI`
+2. **代理地址 (Base URL)**：`https://your-service.up.railway.app/ccode`（亦支持 `/cc`）
+3. **密钥 (Key)**：若配置了 `RELAY_SECRET` 则填 `RELAY_SECRET`；否则填任意占位符（如 `sk-ccode`）
+4. **模型列表（Free 计划 7 款模型）**：
+   `glm-5.4,glm-5.3,kimi-k3.1-pro,qwen-4-max,qwen-3.8-max,deepseek-v4.1-flash,glm-5.3-flash`
+5. **状态监控**：访问 `https://your-service.up.railway.app/ccode/status` 查看 CLI 版本、绑定状态与实时并发排队情况。
+
 

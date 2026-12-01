@@ -459,6 +459,24 @@ export default async function handler(request) {
     }
 
     // =========================================================================
+    // 【业务逻辑三】：CCode CLI 桥接仅支持 Node.js / Docker / Railway 容器环境
+    // =========================================================================
+    if (/^\/(ccode|cc)(?:\/|$)/i.test(url.pathname)) {
+      return new Response(JSON.stringify({
+        error: {
+          message: 'CCode 常驻 CLI 转 API 功能需要运行在 Node.js / Docker / Railway 容器环境（server.js），Vercel Edge Runtime 无法运行本地 CLI 进程。',
+          type: 'ccode_runtime_unsupported'
+        }
+      }, null, 2), {
+        status: 501,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*'
+        }
+      });
+    }
+
+    // =========================================================================
     // 【业务逻辑三】：通用纯中转透传模式（支持 ?url=、x-target-url，纯管道：地址与 Auth 原样透传）
     // =========================================================================
     return await handleCloudflareRelay(request, url);

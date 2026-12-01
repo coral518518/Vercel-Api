@@ -1,5 +1,6 @@
 import http from 'node:http';
 import handler from './api/proxy.js';
+import { handleCcode, initCcodeBridge } from './lib/ccode.js';
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -52,7 +53,9 @@ const server = http.createServer(async (req, res) => {
       signal: abortController.signal,
     });
 
-    const webResponse = await handler(webRequest);
+    const webResponse = /^\/(ccode|cc)(?:\/|$)/i.test(fullUrl.pathname)
+      ? await handleCcode(webRequest, fullUrl)
+      : await handler(webRequest);
 
     res.statusCode = webResponse.status;
     for (const [key, value] of webResponse.headers.entries()) {
@@ -100,6 +103,7 @@ server.requestTimeout = 0;
 
 server.listen(PORT, HOST, () => {
   console.log(`[Relay Server] Listening on http://${HOST}:${PORT}`);
+  initCcodeBridge();
 });
 
 const shutdown = () => {
